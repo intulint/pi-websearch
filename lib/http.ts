@@ -4,7 +4,7 @@
  */
 
 import { gunzipSync, brotliDecompressSync, inflateSync } from "node:zlib";
-import { fetch, ProxyAgent, Agent } from "undici";
+import { fetch as undiciFetch, ProxyAgent, Agent } from "undici";
 import type { RequestInit, Response, Dispatcher } from "undici";
 
 // ============================================================================
@@ -151,7 +151,7 @@ export interface FetchResponse {
 
 const MAX_REDIRECTS = 10;
 const DEFAULT_USER_AGENT =
-  "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:160.0) Gecko/20100101 Firefox/160.0";
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:162.0) Gecko/20100101 Firefox/162.0";
 
 // ============================================================================
 // Internal helpers
@@ -219,10 +219,20 @@ async function executeRequest(
     init.body = options.body;
   }
 
-  const response = await fetch(url, {
-    ...init,
-    dispatcher: getDispatcher(url),
-  }) as Response;
+  // Direct requests use Node's built-in global fetch (bundled undici 7.x).
+  // The standalone undici package (8.x, also bundled inside pi core) has a
+  // different HTTP client fingerprint that DuckDuckGo challenges with 202.
+  // undici (with ProxyAgent) is used only when a proxy is actually needed.
+  const proxyUrlForRequest =
+    process.env.HTTP_PROXY || process.env.HTTPS_PROXY || process.env.ALL_PROXY;
+  const needsProxy = Boolean(proxyUrlForRequest) && !shouldBypassProxy(url);
+
+  const response = needsProxy
+    ? (await undiciFetch(url, {
+        ...init,
+        dispatcher: getDispatcher(url),
+      }) as Response)
+    : ((await globalThis.fetch(url, init)) as Response);
 
   // Handle redirect (3xx with location header)
   if (response.status >= 300 && response.status < 400) {
