@@ -232,7 +232,7 @@ async function executeRequest(
         ...init,
         dispatcher: getDispatcher(url),
       }) as Response)
-    : ((await globalThis.fetch(url, init)) as Response);
+    : ((await globalThis.fetch(url, init as unknown as Parameters<typeof globalThis.fetch>[1])) as Response);
 
   // Handle redirect (3xx with location header)
   if (response.status >= 300 && response.status < 400) {
